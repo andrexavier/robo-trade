@@ -1,0 +1,22 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: trade-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trade
+      POSTGRES_PASSWORD: trade
+      POSTGRES_DB: trade
+    ports:
+      - "55433:5432"
+    volumes:
+      - trade-pgdata:/var/lib/postgresql/data
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trade -d trade"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  trade-pgdata:
