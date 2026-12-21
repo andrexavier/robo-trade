@@ -76,7 +76,12 @@ class TradeRecord:
     target_order_id: int | None = None
     partial_done: bool = False
     exit_time: datetime | None = None
+    exit_price: Decimal | None = None
     fills: list[Fill] = field(default_factory=list)
+
+    def close(self, time: datetime, price: Decimal | None) -> None:
+        self.exit_time = time
+        self.exit_price = price
 
     @property
     def is_open(self) -> bool:

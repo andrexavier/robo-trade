@@ -41,7 +41,7 @@ class BaseRepository[ModelT: BaseModel]:
     async def create(self, entity: ModelT) -> ModelT:
         try:
             self.session.add(entity)
-            await self.session.flush([entity])
+            await self.session.flush()
             return entity
         except Exception as e:
             log_error(f"Error creating {self.model.__name__}: {e}")

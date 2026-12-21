@@ -302,6 +302,17 @@ class TestTradingEngine:
             assert await running.orders() == []
             assert EventType.RISK in running.event_types()
 
+        async def test_trade_closed_outside_robot_gets_exit_and_event(self, in_trade):
+            """Posição zerada sem passar pelo robô (ex.: manualmente na plataforma)."""
+            position = await in_trade.position()
+            position.quantity = 0
+            await in_trade.tick("130020")
+
+            trade = in_trade.engine.trades[0]
+            assert not trade.is_open
+            assert trade.exit_price == Decimal("130020")
+            assert "fora do robô" in in_trade.engine.events[-1].message
+
         async def test_event_listener_receives_events(self, harness):
             received = []
 

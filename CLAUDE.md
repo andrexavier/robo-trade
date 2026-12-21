@@ -34,6 +34,8 @@ uv run uvicorn robo.main:app --reload
 uv run pytest
 ```
 
+API documentada em http://localhost:8000/docs. Tempo real em `ws://localhost:8000/robot/ws`. `SIM_SPEED` no `.env` controla a velocidade do mercado simulado (60 = um pregão em ~9 min).
+
 ## Corretora
 
 - Escolhida: **Genial Investimentos**, com MT5 para B3.
@@ -86,7 +88,7 @@ uv run pytest
 
 1. Protótipo do painel com **mercado simulado** (roda no Mac, sem corretora), testando Iniciar, Pausar, Zerar e as travas.
 2. **Backtest** das médias móveis (todas as combinações, com e sem filtros e parciais) em alguns anos de dados reais de WIN e WDO extraídos do MT5. Gerar ranking.
-3. Conectar ao MT5 em **conta demo**.
+3. Conectar ao MT5 em **conta demo**. Ao reiniciar, o adaptador MT5 precisa reconhecer posição e ordens que já estão na corretora (no simulado, a posição some com o processo e a operação é encerrada no log).
 4. **Semiautomático** opcional (robô sinaliza, usuário aprova na tela).
 5. Automático em conta real com 1 a 2 contratos e limites apertados.
 

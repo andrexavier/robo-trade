@@ -60,6 +60,8 @@ class RiskState:
 
     session_date: date
     trades_count: int = 0
+    # resultado já realizado antes de um reinício do servidor (a corretora simulada recomeça zerada)
+    carried_realized_net: Decimal = Decimal("0")
     lock_reason: LockReason | None = None
     locked_at: datetime | None = None
 

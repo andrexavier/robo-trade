@@ -74,6 +74,7 @@ class RiskManager:
         if today > self.state.session_date:
             self.state.session_date = today
             self.state.trades_count = 0
+            self.state.carried_realized_net = Decimal("0")
             self.state.lock_reason = None
             self.state.locked_at = None
 
@@ -114,7 +115,7 @@ class RiskManager:
     ) -> RiskDecision:
         self._roll_session(now)
         local_time = to_b3(now).time()
-        self._lock_if_limits_hit(now, snapshot)
+        self.lock_if_limits_hit(now, snapshot)
 
         if self.state.is_locked:
             return RiskDecision.veto(VetoReason.LOCKED, f"Robô travado: {self.state.lock_reason}")
@@ -163,14 +164,14 @@ class RiskManager:
         self._roll_session(now)
         has_position = snapshot.position_quantity != 0
 
-        self._lock_if_limits_hit(now, snapshot)
+        self.lock_if_limits_hit(now, snapshot)
         if self.state.is_locked:
             return RiskAction.FLATTEN_AND_LOCK if has_position else RiskAction.NONE
         if has_position and to_b3(now).time() >= self.config.flatten_time:
             return RiskAction.FLATTEN_END_OF_DAY
         return RiskAction.NONE
 
-    def _lock_if_limits_hit(self, now: datetime, snapshot: PnLSnapshot) -> None:
+    def lock_if_limits_hit(self, now: datetime, snapshot: PnLSnapshot) -> None:
         if self.state.is_locked:
             return
         if snapshot.total >= self.config.daily_target:

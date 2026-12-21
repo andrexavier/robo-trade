@@ -3,6 +3,7 @@ from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
 from robo.core.date_utils import timezone_now
+from robo.core.logging import log_error
 from robo.domain.contracts import CONTRACTS
 from robo.domain.engine import EngineConfig, EngineEvent, EngineState, EventType, TradeRecord
 from robo.domain.enums import OrderStatus
@@ -36,6 +37,7 @@ class TradingEngine:
         risk: RiskManager,
         strategy: Strategy,
         timeframe: timedelta = timedelta(minutes=5),
+        trades_before: int = 0,
     ):
         self.config = config
         self.asset = config.asset
@@ -50,9 +52,12 @@ class TradingEngine:
         self.trades: list[TradeRecord] = []
         self.events: list[EngineEvent] = []
         self._current_trade: TradeRecord | None = None
+        self._trades_before = trades_before  # operações do dia antes de um reinício
         self._now: datetime | None = None
         self._event_listeners: list[EventListener] = []
         broker.add_fill_listener(self._on_fill)
+        if risk.state.is_locked:
+            self.state = EngineState.LOCKED
 
     # ---- comandos do painel -------------------------------------------------------
 
@@ -74,6 +79,11 @@ class TradingEngine:
             await self._flatten("Zerar e parar (usuário)")
             if self.state is not EngineState.LOCKED:
                 await self._set_state(EngineState.STOPPED, "Zerado e parado")
+
+    @property
+    def now(self) -> datetime | None:
+        """Horário do último tick recebido."""
+        return self._now
 
     def add_event_listener(self, listener: EventListener) -> None:
         self._event_listeners.append(listener)
@@ -97,7 +107,12 @@ class TradingEngine:
     async def snapshot(self) -> PnLSnapshot:
         position = await self.broker.get_position(self.asset)
         last = await self.broker.last_price(self.asset)
-        return build_snapshot(position, last, self.spec, self.risk.slippage_ticks)
+        snapshot = build_snapshot(position, last, self.spec, self.risk.slippage_ticks)
+        return PnLSnapshot(
+            realized_net=snapshot.realized_net + self.risk.state.carried_realized_net,
+            open_net=snapshot.open_net,
+            position_quantity=snapshot.position_quantity,
+        )
 
     # ---- risco -----------------------------------------------------------------------
 
@@ -148,7 +163,7 @@ class TradingEngine:
             return
 
         trade = TradeRecord(
-            id=len(self.trades) + 1,
+            id=self._trades_before + len(self.trades) + 1,
             side=side,
             quantity=quantity,
             entry_price=fill.price,
@@ -200,7 +215,7 @@ class TradingEngine:
 
         position = await self.broker.get_position(self.asset)
         if position.is_flat:
-            trade.exit_time = fill.time
+            trade.close(fill.time, fill.price)
             self._current_trade = None
             summary = f"Operação {trade.id} encerrada: R$ {trade.result_net}"
             await self._emit(EventType.FILL, summary)
@@ -234,8 +249,12 @@ class TradingEngine:
             await self.broker.cancel_all(self.asset)
             await self._emit(EventType.RISK, "Ordens sobrando sem posição foram canceladas")
         if self._current_trade is not None:
-            self._current_trade.exit_time = self._clock()
-            self._current_trade = None
+            trade, self._current_trade = self._current_trade, None
+            trade.close(self._clock(), await self.broker.last_price(self.asset))
+            await self._emit(
+                EventType.RISK,
+                f"Operação {trade.id} encerrada fora do robô (preço de saída aproximado)",
+            )
 
     async def _flatten(self, reason: str) -> None:
         try:
@@ -259,4 +278,7 @@ class TradingEngine:
         event = EngineEvent(time=self._clock(), type=event_type, message=message)
         self.events.append(event)
         for listener in self._event_listeners:
-            await listener(event)
+            try:
+                await listener(event)
+            except Exception as e:  # gravar ou avisar a tela nunca pode parar o robô
+                log_error(f"Engine event listener failed: {e}")

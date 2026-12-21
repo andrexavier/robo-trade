@@ -4,15 +4,20 @@ from contextlib import asynccontextmanager
 from fastapi import APIRouter, Depends, FastAPI
 
 from robo.core.logging import log_info
-from robo.db.connector import engine
+from robo.db.connector import async_session_factory, engine
 from robo.db.manager import get_db_manager
-from robo.routers import health_router
+from robo.routers import health_router, robot_router
+from robo.services.runtime import RobotRuntime
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     log_info("Robô iniciando")
+    runtime = RobotRuntime(async_session_factory)
+    await runtime.startup()
+    app.state.runtime = runtime
     yield
+    await runtime.shutdown()
     await engine.dispose()
     log_info("Robô encerrado")
 
@@ -20,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
 # Auth entra aqui quando o painel for para a VPS (próxima fase).
 keyed_router = APIRouter(dependencies=[Depends(get_db_manager)])
 keyed_router.include_router(health_router)
+keyed_router.include_router(robot_router)
 
 app = FastAPI(title="Robô de Trade", lifespan=lifespan)
 app.include_router(keyed_router)

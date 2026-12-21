@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,6 +18,10 @@ class AppSettings(BaseSettings):
     FEE_PER_CONTRACT_WDO: Decimal = Decimal("1.20")
     # Escorregamento, em tiques contra nós, em ordens a mercado e stops.
     SLIPPAGE_TICKS: int = 1
+
+    # Mercado simulado: segundos de pregão por segundo real (60 = um pregão em ~9 min)
+    SIM_SPEED: float = Field(60, gt=0)
+    SIM_SEED: int | None = None
 
 
 settings = AppSettings()
