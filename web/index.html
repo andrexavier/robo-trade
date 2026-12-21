@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Robô de Trade</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Robô de Trade</div>
+    <div class="topinfo">
+      <span id="state-badge" class="badge">—</span>
+      <span id="session-info" class="muted">—</span>
+      <span id="market-time" class="muted">—</span>
+      <span id="conn" class="conn off" title="Conexão em tempo real">●</span>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden" role="alert"></div>
+
+  <main class="layout">
+    <section class="col-side">
+      <div class="card" id="control-card">
+        <h2>Controle</h2>
+        <div class="buttons">
+          <button id="btn-start" class="btn primary">Iniciar</button>
+          <button id="btn-pause" class="btn">Pausar</button>
+          <button id="btn-flatten" class="btn danger">Zerar e parar</button>
+        </div>
+        <p id="lock-info" class="lock hidden"></p>
+      </div>
+
+      <div class="card" id="sim-card">
+        <h2>Simulador</h2>
+        <label>Velocidade
+          <select id="speed">
+            <option value="1">1× (tempo real)</option>
+            <option value="10">10×</option>
+            <option value="60">60× (pregão em ~9 min)</option>
+            <option value="300">300×</option>
+            <option value="1200">1200×</option>
+          </select>
+        </label>
+        <button id="btn-new-day" class="btn">Novo pregão simulado</button>
+      </div>
+
+      <form class="card" id="config-form">
+        <h2>Configuração do dia</h2>
+        <fieldset id="config-fields">
+          <div class="grid2">
+            <label>Ativo
+              <select name="asset">
+                <option value="WIN">WIN (mini índice)</option>
+                <option value="WDO">WDO (mini dólar)</option>
+              </select>
+            </label>
+            <label>Contratos
+              <input name="quantity" type="number" min="1" step="1" required>
+            </label>
+            <label>Parcial (contratos)
+              <input name="partial_quantity" type="number" min="0" step="1" required>
+            </label>
+            <label>Máx. operações
+              <input name="max_trades_per_day" type="number" min="1" step="1" required>
+            </label>
+            <label>Stop (pontos)
+              <input name="stop_points" type="number" min="0" step="any" placeholder="padrão">
+            </label>
+            <label>Alvo (pontos)
+              <input name="target_points" type="number" min="0" step="any" placeholder="padrão">
+            </label>
+            <label>Meta do dia (R$)
+              <input name="daily_target" type="number" min="1" step="any" required>
+            </label>
+            <label>Limite de perda (R$)
+              <input name="daily_loss_limit" type="number" min="1" step="any" required>
+            </label>
+            <label>Primeira entrada
+              <input name="first_entry_time" type="time" required>
+            </label>
+            <label>Última entrada
+              <input name="last_entry_time" type="time" required>
+            </label>
+            <label>Zeragem
+              <input name="flatten_time" type="time" required>
+            </label>
+            <label>Stops por dia (mín.)
+              <input name="min_stops_per_day" type="number" min="1" step="1" required>
+            </label>
+          </div>
+          <button type="submit" class="btn primary wide">Salvar configuração</button>
+        </fieldset>
+        <p id="config-hint" class="muted small"></p>
+      </form>
+    </section>
+
+    <section class="col-main">
+      <div class="kpis" id="kpis">
+        <div class="kpi">
+          <div class="kpi-label">Posição</div>
+          <div id="kpi-position" class="kpi-value">—</div>
+          <div id="kpi-avg" class="kpi-sub muted"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Resultado aberto</div>
+          <div id="kpi-open" class="kpi-value">—</div>
+          <div id="kpi-last" class="kpi-sub muted"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Resultado do dia</div>
+          <div id="kpi-total" class="kpi-value">—</div>
+          <div id="kpi-realized" class="kpi-sub muted"></div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Operações</div>
+          <div id="kpi-trades" class="kpi-value">—</div>
+          <div class="kpi-sub muted">no dia</div>
+        </div>
+      </div>
+
+      <div class="card bars" id="bars-card">
+        <div class="bar-row">
+          <span class="bar-label">Meta</span>
+          <div class="bar"><div id="bar-target" class="bar-fill gain"></div></div>
+          <span id="bar-target-text" class="bar-text">—</span>
+        </div>
+        <div class="bar-row">
+          <span class="bar-label">Limite</span>
+          <div class="bar"><div id="bar-loss" class="bar-fill loss"></div></div>
+          <span id="bar-loss-text" class="bar-text">—</span>
+        </div>
+      </div>
+
+      <div class="card chart-card" id="chart-card">
+        <div id="chart"></div>
+      </div>
+
+      <div class="card" id="trades-card">
+        <h2>Operações do dia</h2>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th><th>Lado</th><th>Qtd</th><th>Entrada</th><th>Saída</th>
+                <th>Resultado</th><th>Motivo</th>
+              </tr>
+            </thead>
+            <tbody id="trades-body">
+              <tr><td colspan="7" class="muted">Nenhuma operação ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" id="events-card">
+        <h2>Log do robô</h2>
+        <ul id="events" class="events"></ul>
+      </div>
+    </section>
+  </main>
+
+  <script src="/vendor/lightweight-charts.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

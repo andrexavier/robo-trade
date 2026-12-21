@@ -34,7 +34,7 @@ uv run uvicorn robo.main:app --reload
 uv run pytest
 ```
 
-API documentada em http://localhost:8000/docs. Tempo real em `ws://localhost:8000/robot/ws`. `SIM_SPEED` no `.env` controla a velocidade do mercado simulado (60 = um pregão em ~9 min).
+Painel em http://localhost:8000 (HTML + JS em `web/`, gráfico com lightweight-charts guardado em `web/vendor`). API documentada em http://localhost:8000/docs. Tempo real em `ws://localhost:8000/robot/ws`. `SIM_SPEED` no `.env` controla a velocidade do mercado simulado (60 = um pregão em ~9 min).
 
 ## Corretora
 
