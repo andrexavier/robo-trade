@@ -90,6 +90,20 @@ uv run pytest
 4. **Semiautomático** opcional (robô sinaliza, usuário aprova na tela).
 5. Automático em conta real com 1 a 2 contratos e limites apertados.
 
+## Ideias para depois (avaliar com backtest)
+
+### Deixar correr em movimento forte (trailing stop) — pedido em 2026-12-21
+
+Quando a operação estiver a favor e o mercado em forte subida ou descida, não sair no alvo: manter a posição e ir subindo o stop (ou descendo, na venda) atrás do preço, travando lucro, até o movimento perder força.
+
+Sugestões a comparar no backtest:
+- Aplicar só no contrato que sobra depois da parcial: o primeiro sai no alvo, o segundo corre com stop móvel.
+- Formas de mover o stop: mínima/máxima do candle anterior de 5 min; distância fixa em pontos; distância proporcional à volatilidade (ATR); abaixo da média rápida (9).
+- Como definir "movimento forte": médias abrindo distância, candles grandes a favor, preço longe da VWAP, ATR acima do normal.
+- Saída também no cruzamento contrário das médias, o que vier primeiro.
+
+Ponto de atenção: conflita com a trava da meta diária, que hoje zera a posição ao bater R$ 200 somando o resultado aberto. Opções: manter a regra como está; ou, ao bater a meta com posição a favor, travar novas entradas mas deixar a posição correr com o stop garantindo pelo menos a meta.
+
 ## Avisos
 
 - Day trade envolve risco de perda. Este projeto é uma ferramenta, não recomendação de investimento.
