@@ -38,7 +38,12 @@ class EngineConfig(ValidatedModel):
     quantity: int = Field(2, ge=1)
     partial_quantity: int = Field(1, ge=0)  # 0 = sem parcial
     stop_points: Decimal | None = Field(None, gt=0)
-    target_points: Decimal | None = Field(None, gt=0)
+    target_points: Decimal | None = Field(None, gt=0)  # alvo da parcial
+    # alvo do restante; None = deixa correr até o stop, o sinal contrário ou a zeragem do dia
+    final_target_points: Decimal | None = Field(None, gt=0)
+    # stop móvel do restante: segue o melhor preço a essa distância (depois da parcial,
+    # ou quando já garantir a entrada); None = só move o stop para a entrada
+    trailing_points: Decimal | None = Field(None, gt=0)
 
     @model_validator(mode="after")
     def _defaults_and_partial(self) -> Self:
@@ -49,9 +54,20 @@ class EngineConfig(ValidatedModel):
         if self.target_points is None:
             self.target_points = DEFAULT_TARGET_POINTS[self.asset]
         tick = CONTRACTS[self.asset].tick_size
-        for name, points in (("stop", self.stop_points), ("alvo", self.target_points)):
-            if points % tick != 0:
+        for name, points in (
+            ("stop", self.stop_points),
+            ("alvo", self.target_points),
+            ("alvo final", self.final_target_points),
+            ("stop móvel", self.trailing_points),
+        ):
+            if points is not None and points % tick != 0:
                 raise ValueError(f"O {name} precisa ser múltiplo do tique de {self.asset} ({tick})")
+        if (
+            self.partial_quantity
+            and self.final_target_points is not None
+            and self.final_target_points <= self.target_points
+        ):
+            raise ValueError("O alvo final precisa ficar além do alvo da parcial")
         return self
 
 
@@ -74,6 +90,9 @@ class TradeRecord:
     reason: str
     stop_order_id: int | None = None
     target_order_id: int | None = None
+    final_target_order_id: int | None = None
+    stop_price: Decimal | None = None
+    best_price: Decimal | None = None  # melhor preço a favor desde a entrada (stop móvel)
     partial_done: bool = False
     exit_time: datetime | None = None
     exit_price: Decimal | None = None

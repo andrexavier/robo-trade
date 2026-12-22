@@ -37,9 +37,14 @@ def apply_fill(position: Position, side: Side, quantity: int, price: Decimal) ->
 class SimulatedBroker(BrokerAdapter):
     """Corretora em memória alimentada pelos ticks do mercado simulado."""
 
-    def __init__(self, slippage_ticks: int = settings.SLIPPAGE_TICKS):
+    def __init__(self, slippage_ticks: int = settings.SLIPPAGE_TICKS, limit_through_ticks: int = 0):
+        """limit_through_ticks: quantos tiques o preço precisa passar do limite para executar.
+
+        0 = encostou, executou. No backtest usamos 1, porque encostar não garante a vez na fila.
+        """
         super().__init__()
         self.slippage_ticks = slippage_ticks
+        self.limit_through_ticks = limit_through_ticks
         self._positions: dict[Asset, Position] = {asset: Position(asset) for asset in Asset}
         self._orders: dict[int, Order] = {}
         self._last_tick: dict[Asset, Tick] = {}
@@ -55,24 +60,27 @@ class SimulatedBroker(BrokerAdapter):
         for order in pending:
             if not self._is_pending(order):  # um listener pode ter cancelado no meio
                 continue
-            fill_price = self._triggered_price(order, tick.price)
+            fill_price = self._triggered_price(order, tick)
             if fill_price is not None:
                 await self._execute(order, fill_price)
 
-    def _triggered_price(self, order: Order, price: Decimal) -> Decimal | None:
+    def _triggered_price(self, order: Order, tick: Tick) -> Decimal | None:
         if order.price is None:
             return None
+        price = tick.price
         spec = CONTRACTS[order.asset]
         slip = spec.tick_size * self.slippage_ticks
         if order.type is OrderType.STOP:
+            # caminho contínuo: o preço passou pelo stop, executa nele; com gap, no preço do pulo
             if order.side is Side.BUY and price >= order.price:
-                return max(order.price, price) + slip
+                return (order.price if tick.continuous else max(order.price, price)) + slip
             if order.side is Side.SELL and price <= order.price:
-                return min(order.price, price) - slip
+                return (order.price if tick.continuous else min(order.price, price)) - slip
         if order.type is OrderType.LIMIT:
-            if order.side is Side.BUY and price <= order.price:
+            through = spec.tick_size * self.limit_through_ticks
+            if order.side is Side.BUY and price <= order.price - through:
                 return order.price
-            if order.side is Side.SELL and price >= order.price:
+            if order.side is Side.SELL and price >= order.price + through:
                 return order.price
         return None
 

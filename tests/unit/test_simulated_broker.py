@@ -254,3 +254,33 @@ class TestSimulatedBroker:
             assert fill.price == Decimal("5500.5")
             assert fill.fee == Decimal("1.20")
             assert (await broker.get_position(Asset.WIN)).is_flat
+
+
+@pytest.mark.unit
+class TestBacktestFills:
+    async def test_stop_fills_at_stop_price_on_continuous_path(self):
+        broker = SimulatedBroker(slippage_ticks=1)
+        feed = _Feed(broker)
+        await feed.price("130000")
+        await broker.send_market_order(Asset.WIN, Side.BUY, 1, "entrada")
+        await broker.place_stop_order(Asset.WIN, Side.SELL, 1, Decimal("129900"), "stop")
+
+        tick = Tick(Asset.WIN, START + timedelta(minutes=5), Decimal("129700"), 1, continuous=True)
+        await broker.on_tick(tick)
+
+        fill = (await broker.get_position(Asset.WIN)).fills[-1]
+        assert fill.price == Decimal("129895")  # no stop, não no fundo do candle
+
+    async def test_limit_needs_price_through_when_configured(self):
+        broker = SimulatedBroker(slippage_ticks=1, limit_through_ticks=1)
+        feed = _Feed(broker)
+        await feed.price("130000")
+        await broker.send_market_order(Asset.WIN, Side.BUY, 1, "entrada")
+        await broker.place_limit_order(Asset.WIN, Side.SELL, 1, Decimal("130100"), "alvo")
+
+        await feed.price("130100")  # só encostou
+        assert (await broker.get_position(Asset.WIN)).quantity == 1
+        await feed.price("130105")
+        position = await broker.get_position(Asset.WIN)
+        assert position.quantity == 0
+        assert position.fills[-1].price == Decimal("130100")

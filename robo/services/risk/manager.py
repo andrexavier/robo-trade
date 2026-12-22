@@ -1,4 +1,4 @@
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 
 from robo.core.date_utils import B3_TZ
@@ -65,12 +65,9 @@ class RiskManager:
         self.state = state
         self.slippage_ticks = slippage_ticks
 
-    def _session_date(self, now: datetime) -> date:
-        return to_b3(now).date()
-
     def _roll_session(self, now: datetime) -> None:
         """Pregão novo zera o contador e solta a trava do dia anterior (no mesmo objeto)."""
-        today = self._session_date(now)
+        today = to_b3(now).date()
         if today > self.state.session_date:
             self.state.session_date = today
             self.state.trades_count = 0

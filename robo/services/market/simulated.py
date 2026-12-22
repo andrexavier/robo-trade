@@ -38,6 +38,7 @@ class SimulatedMarket:
         open_time: time = time(9, 0),
         close_time: time = time(18, 0),
         regime_minutes: tuple[int, int] = (20, 60),
+        start_price: Decimal | None = None,
     ):
         self.asset = asset
         self.spec = CONTRACTS[asset]
@@ -45,10 +46,11 @@ class SimulatedMarket:
         self.start = datetime.combine(session_date, open_time, tzinfo=B3_TZ)
         self.end = datetime.combine(session_date, close_time, tzinfo=B3_TZ)
         self.regime_minutes = regime_minutes
+        self.start_price = start_price or self.profile.start_price
         self._random = random.Random(seed)
 
     def ticks(self) -> Iterator[Tick]:
-        price = self.profile.start_price
+        price = self.start_price
         current = self.start
         drift = 0.0
         regime_end = current

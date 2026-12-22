@@ -11,6 +11,9 @@ class Tick:
     time: datetime
     price: Decimal
     volume: int
+    # True quando o preço passou por todos os níveis entre o tick anterior e este (caminho
+    # montado a partir de candles no backtest); False quando pode ter pulado (gap).
+    continuous: bool = False
 
 
 @dataclass

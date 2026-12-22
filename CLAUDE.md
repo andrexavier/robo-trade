@@ -36,6 +36,25 @@ uv run pytest
 
 Painel em http://localhost:8000 (HTML + JS em `web/`, gráfico com lightweight-charts guardado em `web/vendor`). API documentada em http://localhost:8000/docs. Tempo real em `ws://localhost:8000/robot/ws`. `SIM_SPEED` no `.env` controla a velocidade do mercado simulado (60 = um pregão em ~9 min).
 
+## Backtest (fase 2)
+
+```bash
+uv run python -m robo.cli.backtest simular --ativo WIN --dias 250        # histórico simulado em data/
+uv run python -m robo.cli.backtest otimizar --arquivo data/sim_WIN_M1.csv --ativo WIN
+```
+
+- Usa o mesmo motor, gestor de risco e corretora simulada do robô ao vivo. Cada candle vira um caminho de 4 ticks (abertura → extremo mais perto → outro extremo → fechamento); stop executa no preço dele com 1 tique de escorregamento; alvo só executa se o preço passar 1 tique dele.
+- Aceita CSV do MT5 (Exibir → Símbolos → Barras, `WIN$N`/`WDO$N`, 1 ou 5 min) e do TradingView. Candles maiores que 5 min são recusados.
+- Otimizador: estratégias × filtros → saídas (stop, parcial, alvo final, stop móvel) → meta/limite, sempre escolhendo nos primeiros 2/3 do período; o top 5 (uma por família) precisa lucrar também no último 1/3, com no mínimo 30 operações. Relatório em `reports/`.
+- Já verificado: em mercado 100% aleatório nenhuma estratégia ganha (sem viés de olhar o futuro). O simulador tem fases de tendência, então em dados simulados as estratégias de tendência sempre vencem: só serve para testar a ferramenta.
+
+### Fontes de histórico pesquisadas (2026-12-22)
+
+- **MT5 da Genial:** melhor opção gratuita; exporta CSV sem programar.
+- **TradingView (WIN1!):** exportar dados do gráfico só em plano pago; limite de barras por plano (5 mil no grátis, 10 mil no Essential/Plus, 20 mil no Premium, 40 mil no Ultimate), o que dá uns 6 meses de 5 min no Premium. Os termos de uso licenciam os dados só para exibição e proíbem uso automatizado: não usar como fonte principal.
+- **B3 grátis:** só cotações diárias e ~10 dias de negócios. Histórico intraday completo só pago (UP2DATA ou distribuidores).
+- **Ideias do TradingView (tag brasil):** quase só opiniões e previsões; nenhum setup completo e testável para WIN/WDO.
+
 ## Corretora
 
 - Escolhida: **Genial Investimentos**, com MT5 para B3.
@@ -87,7 +106,7 @@ Painel em http://localhost:8000 (HTML + JS em `web/`, gráfico com lightweight-c
 ## Fases
 
 1. Protótipo do painel com **mercado simulado** (roda no Mac, sem corretora), testando Iniciar, Pausar, Zerar e as travas.
-2. **Backtest** das médias móveis (todas as combinações, com e sem filtros e parciais) em alguns anos de dados reais de WIN e WDO extraídos do MT5. Gerar ranking.
+2. **Backtest** das médias móveis (todas as combinações, com e sem filtros e parciais) em alguns anos de dados reais de WIN e WDO extraídos do MT5. Gerar ranking (top 5) com validação fora da amostra. O usuário liberou (2026-12-22) que o backtest também proponha novos valores de meta, limite de perda, stop e saídas; o limite de perda continua amarrado a 1–2% do capital, e a decisão final dos valores é dele.
 3. Conectar ao MT5 em **conta demo**. Ao reiniciar, o adaptador MT5 precisa reconhecer posição e ordens que já estão na corretora (no simulado, a posição some com o processo e a operação é encerrada no log).
 4. **Semiautomático** opcional (robô sinaliza, usuário aprova na tela).
 5. Automático em conta real com 1 a 2 contratos e limites apertados.

@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
+from decimal import Decimal
 
 from robo.core.date_utils import timezone_now
 from robo.core.logging import log_error
@@ -97,6 +98,7 @@ class TradingEngine:
         closed = self.aggregator.add(tick)
         await self._cleanup_orphans()
         await self._enforce_risk()
+        await self._trail(tick.price)
         if closed is not None:
             self.candles.append(closed)
             # a estratégia vê todos os candles, mesmo parada, para as médias estarem prontas
@@ -106,6 +108,9 @@ class TradingEngine:
 
     async def snapshot(self) -> PnLSnapshot:
         position = await self.broker.get_position(self.asset)
+        carried = self.risk.state.carried_realized_net
+        if position.is_flat:  # sem posição não há resultado aberto para calcular
+            return PnLSnapshot(position.realized_net + carried, Decimal("0"), 0)
         last = await self.broker.last_price(self.asset)
         snapshot = build_snapshot(position, last, self.spec, self.risk.slippage_ticks)
         return PnLSnapshot(
@@ -170,6 +175,7 @@ class TradingEngine:
             entry_time=fill.time,
             reason=signal.reason,
             fills=[fill],
+            best_price=fill.price,
         )
         self.trades.append(trade)
         self._current_trade = trade
@@ -185,6 +191,7 @@ class TradingEngine:
             await self._flatten("Sem stop")
             return
         trade.stop_order_id = stop.id
+        trade.stop_price = stop_price
         await self._emit(EventType.ORDER, f"Stop em {stop_price}")
 
         if self.config.partial_quantity:
@@ -201,6 +208,23 @@ class TradingEngine:
             # o alvo pode executar dentro da própria chamada, antes de sabermos o id dele
             if target.status is OrderStatus.FILLED and not trade.partial_done:
                 await self._on_partial(trade)
+
+        await self._place_final_target(trade, fill.price)
+
+    async def _place_final_target(self, trade: TradeRecord, entry_price: Decimal) -> None:
+        if self.config.final_target_points is None or self._current_trade is not trade:
+            return
+        quantity = trade.quantity - self.config.partial_quantity
+        price = entry_price + trade.side.sign * self.config.final_target_points
+        try:
+            order = await self.broker.place_limit_order(
+                self.asset, trade.side.opposite, quantity, price, "Alvo final"
+            )
+        except BrokerError as e:
+            await self._emit(EventType.ERROR, f"Alvo final recusado ({e}); segue com o stop")
+            return
+        trade.final_target_order_id = order.id
+        await self._emit(EventType.ORDER, f"Alvo final em {price}")
 
     # ---- execuções -------------------------------------------------------------------
 
@@ -235,10 +259,34 @@ class TradingEngine:
             await self.broker.modify_order(
                 trade.stop_order_id, price=trade.entry_price, quantity=remaining
             )
+            trade.stop_price = trade.entry_price
             await self._emit(EventType.ORDER, f"Stop movido para a entrada ({trade.entry_price})")
         except BrokerError as e:
             await self._emit(EventType.ERROR, f"Não deu para mover o stop ({e}); zerando")
             await self._flatten("Stop na entrada recusado")
+
+    async def _trail(self, price: Decimal) -> None:
+        """Stop móvel: segue o melhor preço a favor, sem nunca recuar."""
+        trade = self._current_trade
+        trailing = self.config.trailing_points
+        if trailing is None or trade is None or trade.stop_order_id is None:
+            return
+        sign = trade.side.sign
+        if (price - trade.best_price) * sign <= 0:
+            return
+        trade.best_price = price
+        desired = price - sign * trailing
+        # antes da parcial, só começa a seguir quando já garantir pelo menos a entrada
+        if not trade.partial_done and (desired - trade.entry_price) * sign < 0:
+            return
+        if trade.stop_price is not None and (desired - trade.stop_price) * sign <= 0:
+            return
+        try:
+            await self.broker.modify_order(trade.stop_order_id, price=desired)
+        except BrokerError as e:
+            await self._emit(EventType.ERROR, f"Não deu para subir o stop móvel ({e})")
+            return
+        trade.stop_price = desired
 
     async def _cleanup_orphans(self) -> None:
         """Rede de segurança: sem posição, não pode sobrar ordem que abra uma sem querer."""
